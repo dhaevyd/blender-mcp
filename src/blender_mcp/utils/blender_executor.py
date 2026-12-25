@@ -373,6 +373,7 @@ except Exception as user_error:
     def _write_temp_script(self, script: str, script_id: str) -> str:
         """Write script to temporary file with proper encoding."""
         try:
+            os.makedirs(self.temp_dir, exist_ok=True)
             script_path = os.path.join(self.temp_dir, f"{script_id}.py")
 
             with open(script_path, "w", encoding="utf-8") as f:
