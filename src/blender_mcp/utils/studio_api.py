@@ -497,7 +497,7 @@ async def worker_test(request: Request):
 
 async def worker_patch(request: Request):
     body = await _json_body(request)
-    if body is None or set(body) - {"name", "url", "workspace", "enabled"}:
+    if body is None or set(body) - {"name", "url", "workspace", "enabled", "api_key", "rotate_key"}:
         return JSONResponse({"success": False, "error": "Invalid worker settings."}, status_code=400)
     from blender_mcp.tools.farm_tools import _coordinator
 
@@ -523,8 +523,19 @@ async def worker_patch(request: Request):
             return JSONResponse(
                 {"success": False, "error": "Worker URL must use a private/Tailscale IP literal."}, status_code=400
             )
-    changed = any(k in body and body[k] != old.get(k) for k in ("url", "workspace"))
-    updates = dict(body)
+    new_key: str | None = None
+    if body.get("rotate_key") is True:
+        import secrets
+
+        new_key = secrets.token_urlsafe(32)
+    elif "api_key" in body:
+        if not isinstance(body["api_key"], str) or not body["api_key"].strip() or any(ord(c) < 32 for c in body["api_key"]):
+            return JSONResponse({"success": False, "error": "Invalid worker key."}, status_code=400)
+        new_key = body["api_key"].strip()
+    changed = any(k in body and body[k] != old.get(k) for k in ("url", "workspace")) or (new_key is not None)
+    updates = {k: v for k, v in body.items() if k in {"name", "url", "workspace", "enabled"}}
+    if new_key is not None:
+        updates["api_key"] = new_key
     if changed:
         updates.update(verified=False, enabled=False)
     if not farm.store.update_managed_worker(wid, updates):
@@ -535,9 +546,11 @@ async def worker_patch(request: Request):
     updated = farm.store.get_managed_worker(wid)
     if updated is not None:
         updated.pop("slots", None)
-    return JSONResponse(
-        {"success": True, "worker": updated}, headers={"Cache-Control": "private, no-store"}
-    )
+    payload: dict[str, Any] = {"success": True, "worker": updated}
+    if new_key is not None:
+        payload["worker_key"] = new_key
+        payload["worker_env"] = f"BLENDER_MCP_WORKER_KEY={new_key}\n"
+    return JSONResponse(payload, headers={"Cache-Control": "private, no-store"})
 
 
 async def worker_delete(request: Request):

@@ -193,10 +193,9 @@ export default function StudioWorkers({
       scrolledNewWorker.current = "";
       setSetupBannerDismissed(false);
       setNotice(
-        "Worker enrolled as pending. Apply the configuration and restart the worker, then test the connection here.",
+        "Worker enrolled as pending. Copy the generated .env (uses BLENDER_MCP_WORKER_KEY, not legacy BLENDER_MCP_WORKER_1_KEY) onto the worker, restart it, then test the connection.",
       );
       await refresh();
-      switchView("roster");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Enrollment failed.");
     } finally {
